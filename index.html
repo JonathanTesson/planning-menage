@@ -79,6 +79,7 @@ button.user-badge.user-badge-account:hover{background:#f0f0eb;text-decoration:no
 .resa-block.menage{background:#dcecf5;color:#1c5b7a}
 .menage-decal-pip{margin-left:3px;font-size:9px;vertical-align:middle}
 .menage-decal-hint{font-size:11px;color:#888;margin-top:4px;line-height:1.4}
+.menage-decal-warn-arrival{font-size:11px;color:#dc2626;font-weight:600;margin-top:4px;line-height:1.4}
 .depart-note-pip{width:6px;height:6px;border-radius:50%;display:inline-block;background:#378ADD;margin-left:3px;vertical-align:middle;animation:depart-note-pulse 1.5s ease-in-out infinite}
 @keyframes depart-note-pulse{0%,100%{opacity:1}50%{opacity:0.3}}
 @keyframes unavail-pip-inset-pulse{0%,100%{box-shadow:inset 0 0 0 1px rgba(232,168,168,1)}50%{box-shadow:inset 0 0 0 1px rgba(232,168,168,0)}}
@@ -540,7 +541,7 @@ const ORG_STORAGE_KEY = 'menage_org_v1';
 const ORG_CHANGE_GATE_KEY = 'menage_org_change_gate';
 let ORGANIZATIONS = [];
 /** Aligner avec README.md lors d’une release. */
-const APP_VERSION = '4.11.0';
+const APP_VERSION = '4.11.1';
 
 let __lastLoginUid = null;
 let __lastLoginTs = 0;
@@ -2456,7 +2457,7 @@ window._oa = function(key){
   const voyPip=voyageursPip(key);
   const menageDateInfoHtml=menageDate?`<br><span style="color:#1c5b7a">🧹 Ménage prévu le ${fmt(new Date(menageDate+'T00:00:00'))}</span>`:'';
   const nextArr=nextArrivalAfter(r.studio,r.end);
-  const menageMaxDate=nextArr?localDateKey(new Date(nextArr.start.getFullYear(),nextArr.start.getMonth(),nextArr.start.getDate()-1)):'';
+  const menageMaxDate=nextArr?localDateKey(new Date(nextArr.start.getFullYear(),nextArr.start.getMonth(),nextArr.start.getDate())):'';
 
   if(!isAdminOrNoAuth && user?.menage){
     // Vue ménage : assignation + retours terrain (durée perso, commentaire & commande communs)
@@ -2634,8 +2635,8 @@ window._oa = function(key){
           <button type="button" class="btn-secondary" id="menage-decal-toggle" onclick="window._toggleMenageDecal('${key}')">${menageDate?'🧹 Modifier le décalage':'🧹 Décaler l’intervention de ménage'}</button>
           <div id="menage-decal-panel" style="${menageDate?'':'display:none'};margin-top:0.6rem">
             <label for="mmd">Nouvelle date de ménage</label>
-            <input type="date" id="mmd" value="${menageDate||''}" min="${localDateKey(r.end)}"${menageMaxDate?` max="${menageMaxDate}"`:''}>
-            ${nextArr?`<div class="menage-decal-hint">Doit être avant le ${fmt(nextArr.start)} (prochaine arrivée sur ce studio).</div>`:''}
+            <input type="date" id="mmd" value="${menageDate||''}" min="${localDateKey(r.end)}"${menageMaxDate?` max="${menageMaxDate}"`:''} onchange="window._checkMenageArrivalWarn(this,'${menageMaxDate}')">
+            ${nextArr?`<div class="menage-decal-hint">Possible jusqu'au ${fmt(nextArr.start)} inclus (jour de la prochaine arrivée).</div><div id="mmd-arrival-warn" class="menage-decal-warn-arrival" style="${(menageDate&&menageMaxDate&&menageDate===menageMaxDate)?'':'display:none'}">⚠️ Ce jour-là, le ménage devra être terminé avant 16h00 (heure d'arrivée).</div>`:''}
             <button type="button" class="btn-danger" id="mmd-clear-btn" style="margin-top:0.5rem;${menageDate?'':'display:none'}" onclick="window._clearMenageDecal()">✕ Annuler le décalage</button>
           </div>
         </div>
@@ -2730,8 +2731,8 @@ window._sa = function(key){
   const mmdRaw=mmdEl?String(mmdEl.value||'').trim():'';
   if(mmdRaw && r){
     const next=nextArrivalAfter(r.studio,r.end);
-    if(next && mmdRaw>=localDateKey(next.start)){
-      showToast(`Date de ménage invalide — doit être avant le ${next.start.toLocaleDateString('fr-FR')} (prochaine arrivée)`);
+    if(next && mmdRaw>localDateKey(next.start)){
+      showToast(`Date de ménage invalide — doit être au plus tard le ${next.start.toLocaleDateString('fr-FR')} (jour de la prochaine arrivée)`);
       return;
     }
   }
@@ -2804,9 +2805,15 @@ window._toggleMenageDecal=function(key){
   p.style.display=opening?'':'none';
 };
 
+window._checkMenageArrivalWarn=function(el,maxDate){
+  const w=document.getElementById('mmd-arrival-warn'); if(!w) return;
+  w.style.display=(el && el.value && maxDate && el.value===maxDate)?'':'none';
+};
+
 window._clearMenageDecal=function(){
   const el=document.getElementById('mmd'); if(el) el.value='';
   const btn=document.getElementById('mmd-clear-btn'); if(btn) btn.style.display='none';
+  const w=document.getElementById('mmd-arrival-warn'); if(w) w.style.display='none';
 };
 
 window._cm=function(){
